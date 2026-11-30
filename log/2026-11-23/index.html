@@ -617,6 +617,8 @@
       
         
       
+        
+      
     
     
     
@@ -1338,6 +1340,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-30-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026-11-30 · 安全加固与泄漏检查
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1403,6 +1433,10 @@
 
 
 <h1 id="2026-11-23-ai-antigravity">2026-11-23 · AI 工具链实战：Antigravity 风控、客户端更新与防封环境排错<a class="headerlink" href="#2026-11-23-ai-antigravity" title="Permanent link">&para;</a></h1>
+<div class="admonition warning">
+<p class="admonition-title">11-30 后续复核与更正</p>
+<p>旧“11/11”脚本存在误判，不能单凭全绿证明无泄漏；TUN 也不能保证所有 root / 容器流量都受保护。旧更新后自动修复脚本已停用，改为先核验再处理。当前部署与浏览器实测见<a href="../2026-11-30-review/">安全加固与泄漏检查</a>。</p>
+</div>
 <blockquote>
 <p>📅 <strong>学习日志</strong> · 2026 年 11 月 23 日 · 给防封环境叠加第二套 AI 工具（Google Antigravity）撞上「买号隐藏雷」；同日把 Clash Party 升到 2.0.5 并完整修复更新引入的 DNS/覆写回退；复盘「客户端意外关闭」发现是关机崩溃的良性误报——全程 11 项环境自检保持健康。</p>
 </blockquote>
@@ -1484,7 +1518,7 @@
 <p>所以「地区是美国 + IP 是美国」还不够——账号资料里的归属地也必须对得上。这解释了为什么买来的号经常死在资格校验上。</p>
 <div class="admonition tip">
 <p class="admonition-title">桌面客户端不走系统代理的坑</p>
-<p>多篇教程提到桌面客户端「不走系统代理」导致登录超时。在我们的环境里这个问题天然免疫：TUN 虚拟网卡全局接管，任何程序的流量都被强制送进分流规则。</p>
+<p>TUN 能接管许多不使用系统代理设置的普通应用，但不能据此声称“任何程序都不会绕行”。当前仍有 root IPv4 出站豁免，容器转发也需独立检查；实际范围见后续复核。</p>
 </div>
 <h1 id="google-antigravity-403">第二部分 · 服务级封禁：Google 号正常但 Antigravity 直接 403<a class="headerlink" href="#google-antigravity-403" title="Permanent link">&para;</a></h1>
 <p>用买来的 Google 号登录 Antigravity：登录成功、订阅显示正常，但一发消息就收到：</p>
@@ -1540,19 +1574,19 @@
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>3. 日志时间线 → 崩溃发生在「关机退出流程」中, 不是运行时
 <a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>4. 今天开机后 GUI/核心从 17:11 连续运行, 无退出记录
 </code></pre></div>
-<p>结论：崩溃发生在<strong>关机退出的瞬间</strong>（Electron 应用被 SIGTERM 时常见的良性崩溃），不是运行中闪退。泄漏分析：</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>关机瞬间 → 整个网络栈随系统一起关闭 → 不存在"系统在跑、代理已死、还能发包"的窗口
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>运行期间 → 防火墙是内核规则, 独立于客户端, 客户端死 = 断网
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>开机后   → 防火墙 7 秒内生效, 且此时浏览器还没启动
+<p>当时的日志支持崩溃发生在<strong>关机退出流程</strong>，而不是记录中的持续运行阶段。但仅凭这个时间点，不能证明关机时网络栈与代理严格同时关闭。后续复核更正了原先“肯定不存在泄漏窗口”的判断：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>关机期间 → 需要核对服务退出顺序与防火墙保留行为，不能仅凭崩溃时间断言零窗口
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>运行期间 → 内核防火墙独立于客户端，但保护范围受规则及 root 豁免限制
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>开机期间 → 后续已调整为网络初始化前加载；本轮尚未做重启验收
 </code></pre></div>
-<p><strong>「感觉被捕捉到了泄漏」= 关机崩溃带来的惊吓，不是真实的泄漏事件。</strong></p>
+<p>这些记录没有直接证明发生了泄漏，也不足以排除所有启动、退出与故障窗口；应把日志结论与实际演练分开。</p>
 <h1 id="_3">第五部分 · 今日沉淀<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h1>
 <h2 id="51">5.1 更新后修复脚本<a class="headerlink" href="#51" title="Permanent link">&para;</a></h2>
-<p>把今天的修复过程沉淀成幂等脚本，以后每次更新客户端后跑一次：</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># 先退出 Clash Party, 然后:</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>bash<span class="w"> </span>~/.local/bin/clash-party-postupdate-fix.sh
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="c1"># 重新打开客户端后验证:</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>bash<span class="w"> </span>~/.local/bin/clash-guard-check.sh<span class="w">   </span><span class="c1"># 期望 11/11 全过</span>
+<p>当时曾整理更新后自动改配置的脚本；11-30 复核后已停用该流程。当前升级后先做只读检查，再根据失败项处理，避免旧修复覆盖新配置：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># 适用于这台已部署自制维护工具的机器</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>bash<span class="w"> </span>~/.local/bin/clash-guard-check.sh
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="c1"># 需要额外验证普通用户 HTTPS 连通时</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>bash<span class="w"> </span>~/.local/bin/clash-guard-check.sh<span class="w"> </span>--network
 </code></pre></div>
 <h2 id="52">5.2 版本回退预案<a class="headerlink" href="#52" title="Permanent link">&para;</a></h2>
 <ul>
@@ -1565,11 +1599,11 @@
 <h1 id="_4">今日总结<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h1>
 <ol>
 <li><strong>「能登录」不等于「有资格」</strong>：买号要实测每个服务的资格，地区/订阅只是表象</li>
-<li><strong>客户端更新 = 重新验收</strong>：覆写开关、DNS 覆写、规则兜底都可能被静默重置，11 项自检脚本要跑一遍</li>
+<li><strong>客户端更新 = 重新验收</strong>：覆写开关、DNS、控制接口与规则兜底都需要检查，使用后续修订的自检，不沿用旧“11/11”结论</li>
 <li><strong>证据链胜过直觉</strong>：面对"感觉泄漏了"的恐慌，用启动历史 + 崩溃转储 + 日志时间线还原事实，而不是凭感觉下结论</li>
-<li><strong>经验要沉淀成工具</strong>：修复脚本 + 回退安装包 + 配置备份，让下次更新从"踩坑"变成"跑脚本"</li>
+<li><strong>工具也要随版本复核</strong>：保留回退安装包和配置备份，更新后先检查，不能把运行旧修复脚本当成必然安全的步骤</li>
 </ol>
-<p>环境整体保持 11/11 健康：白名单分流、断网防火墙、指纹浏览器、账号隔离全部在位。</p>
+<p>当时旧脚本记录为 11/11。后续 review 已更正其证明范围，并分别检查本机配置与浏览器行为，当前结果见<a href="../2026-11-30-review/">11-30 复核记录</a>。</p>
 <div class="admonition tip">
 <p class="admonition-title">本次搭建的对话记录</p>
 <p>完整过程与 AI 助手的对话会话：

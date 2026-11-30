@@ -18,6 +18,8 @@
         <link rel="prev" href="../2026-11-23/">
       
       
+        <link rel="next" href="../2026-11-30-review/">
+      
       
         
       
@@ -591,6 +593,8 @@
       
         
           
+        
+      
         
       
         
@@ -1336,6 +1340,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-30-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026-11-30 · 安全加固与泄漏检查
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1401,6 +1433,10 @@
 
 
 <h1 id="2026-11-30-vps">2026-11-30 · 新 VPS 迁移实战：从断线到全链路重建<a class="headerlink" href="#2026-11-30-vps" title="Permanent link">&para;</a></h1>
+<div class="admonition warning">
+<p class="admonition-title">同日后续复核：当前操作请以新记录为准</p>
+<p>本文保留迁移时的过程与判断。后续 review 发现旧“11/11”自检存在误判，“配置都在 IndexedDB”“清库 / 强杀即可可靠恢复”等结论也需要更正。现已部署新的权限、防火墙和维护工具，当前实际选中 <code>client-hy2</code>，备用联网仍待验收。详见<a href="../2026-11-30-review/">安全加固与泄漏检查</a>，不要照搬本文中的历史恢复方法。</p>
+</div>
 <blockquote>
 <p>📅 <strong>学习日志</strong> · 2026 年 11 月 30 日 · 旧 VPS 彻底失效后迁移到新 VPS：新订阅 6 个传输节点、客户端内部状态脱节修复、TUN 开关持久化、base64 订阅格式的坑，最终 11 项验收全部恢复。</p>
 </blockquote>
@@ -1441,8 +1477,8 @@
 </tr>
 <tr>
 <td>5</td>
-<td>客户端内部状态</td>
-<td>GUI 的设置存在内部数据库里，与磁盘 YAML 是两份状态，强杀进程会让两者脱节</td>
+<td>客户端状态与磁盘</td>
+<td>运行中改配置可能被退出保存覆盖；后续源码复核更正了“主要配置在 IndexedDB”的判断</td>
 </tr>
 <tr>
 <td>6</td>
@@ -1461,13 +1497,13 @@
 </tr>
 <tr>
 <td>9</td>
-<td>中立端点验出口</td>
-<td>不用 IP 检测站，用 CDN 自带回显（cdn-cgi/trace）看出口，避免暴露共享 IP</td>
+<td>分别验证出口与泄漏</td>
+<td>CDN 回显能验证一次请求的出口，浏览器检测补充 DNS / WebRTC；两类端点都能看到请求出口</td>
 </tr>
 <tr>
 <td>10</td>
-<td>迁移后必须全量验收</td>
-<td>迁移不只是"能上网"，而是 11 项环境自检逐项通过才叫完成</td>
+<td>自检也需要复核</td>
+<td>旧 11 项脚本的通过读数不能替代浏览器与故障场景验收</td>
 </tr>
 </tbody>
 </table>
@@ -1501,40 +1537,37 @@
 </code></pre></div>
 <p>之前遗留的"直连测试实例"还占着同一个端口，所有 curl 都打到了旧实例上（直连）。<strong>教训：测试前先确认端口占用；看到反常结果先查进程和端口，不要急着改配置。</strong></p>
 <h2 id="32">3.2 客户端内部状态与磁盘脱节<a class="headerlink" href="#32" title="Permanent link">&para;</a></h2>
-<p>为了快速切换，多次采用"直接改磁盘 YAML + kill -9 强杀客户端重启"的方式。后果：</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>GUI 的订阅列表来自内部数据库（IndexedDB）
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>磁盘的 profile.yaml 是我直接改的
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>两者不同步 → GUI 里点击订阅去切换，动作没有落到实际配置上
-</code></pre></div>
-<p>修复：<strong>退出客户端 → 备份并清空内部数据库 → 从磁盘配置完整重建</strong>。重建后 GUI 的订阅列表、覆写条目全部从磁盘文件恢复，切换功能恢复正常。</p>
+<p>迁移时曾采用“运行中修改磁盘 YAML + 强杀重启”的方式，随后出现 GUI 操作与实际配置不一致。当时把原因归结为 IndexedDB，并尝试清理内部数据库。</p>
+<p><strong>后续更正：这版客户端的主要订阅、应用与核心配置从磁盘 YAML 加载，不能断言它们另有一份 IndexedDB 真值。</strong> 运行中的状态与退出保存仍可能覆盖手工修改，旧切换脚本还存在订阅 ID 过期、忽略失败等问题。当前流程改为预检 → 备份 → 正常退出 → 修改 → 普通用户启动与验证，失败再回滚；不把清库或强杀作为标准步骤。</p>
 <h2 id="33-tun">3.3 TUN 开关被反复关闭<a class="headerlink" href="#33-tun" title="Permanent link">&para;</a></h2>
 <p>现象：手动打开 TUN 后，只要切换一次订阅，TUN 就消失、出口回落成国内 IP、AAAA 泄漏回来。原因：<strong>应用内部的 TUN 开关是关的</strong>——磁盘上的 <code>tun.enable: true</code> 只是副本，每次配置重生成都会按内部状态写回 false。</p>
-<p>修复：在 GUI 的米莫设置里把「虚拟网卡/TUN」开关<strong>手动打开</strong>，内部状态变成 true，从此切订阅不再掉 TUN。<strong>磁盘配置文件不是唯一事实来源，GUI 开关才是。</strong></p>
+<p>当时在 GUI 的米莫设置里重新打开「虚拟网卡/TUN」后恢复。后续复核采用运行 API、实际网卡和普通用户路由共同确认 TUN，不能只凭磁盘字段或 GUI 开关任意一项就判定生效。</p>
 <h2 id="34-base64-gui">3.4 base64 订阅格式导致 GUI 切换失败<a class="headerlink" href="#34-base64-gui" title="Permanent link">&para;</a></h2>
 <p>云帆机场的订阅链接返回的是 <strong>base64 编码的节点列表</strong>（老式格式），而 Clash Party 点击切换时会先拉取订阅 URL 并解析——拿到 base64 解析失败就静默中断切换（日志无记录、文件无变化）。</p>
 <p>修复与绕过：</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>方案：本地起一个小型 HTTP 服务，把 base64 转换后的 YAML 托管在 127.0.0.1，
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>     把该订阅的 URL 指向本地 YAML —— 客户端拉到的永远是标准 YAML
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>兜底：命令行切换脚本直接改磁盘 + 重启，实测永远可靠
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>方案：本地起一个小型 HTTP 服务，把 base64 转换后的 YAML 托管在 127.0.0.1，
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>     把该订阅的 URL 指向本地 YAML —— 客户端拉到的永远是标准 YAML
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>后续：修正切换脚本，正常退出后再改配置；实际备用联网仍需单独验收
 </code></pre></div>
 <div class="admonition tip">
 <p class="admonition-title">迁移工具沉淀</p>
+<p>下列工具后来均已修订，当前行为见<a href="../2026-11-30-review/">后续复核</a>：</p>
 <ul>
-<li><code>clash-sub-switch.sh &lt;新VPS|云帆&gt;</code>：一键切换订阅（改磁盘 + 重启 + TUN 保险）</li>
-<li><code>clash-yunfan-refresh.sh</code>：从 base64 源刷新本地 YAML</li>
-<li><code>clash-guard-check.sh</code>：11 项环境自检（出口检查改用中立 CDN 回显）</li>
+<li><code>clash-sub-switch.sh &lt;新VPS|云帆&gt;</code>：预检、等待正常退出、修改与验证；失败回滚。</li>
+<li><code>clash-yunfan-refresh.sh</code>：拒绝外部 HTTP 源，保留已有缓存；不再自动刷新旧 HTTP 订阅。</li>
+<li><code>clash-guard-check.sh</code>：新版本地自检 15 项；加 <code>--network</code> 检查 HTTPS 连通，共 16 项。</li>
 </ul>
 </div>
-<h1 id="_3">第四部分 · 恢复流程（可复用）<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h1>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>1. 彻底清理：kill 所有相关进程，释放端口，确认 TUN 已清除
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>2. 磁盘写配置：profile.yaml（订阅+current）、override.yaml（通用覆写）、
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>   mihomo.yaml（TUN/DNS）、config.yaml（DNS 覆写键）
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>3. 启动客户端，等待端口 + TUN 就绪
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>4. 全量验收：11 项自检 + 规则命中日志 + 出口/直连/AAAA
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>5. 备份新基准状态 + 同步桌面急救卡路径
+<h1 id="_3">第四部分 · 恢复流程（已按后续复核修订）<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h1>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>1. 确认目标配置、权限和可用备份，完成预检
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>2. 从托盘正常退出客户端，等待退出后保存快照并修改配置
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>3. 以普通用户启动客户端，核对实际规则、网卡和路由
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>4. 验证连通性；失败时按新工具流程回滚，不强杀或盲目清库
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>5. 保留基线与急救卡；出口、浏览器泄漏、故障演练分别记录
 </code></pre></div>
-<p>其中最关键的一条：<strong>验收必须用普通用户视角测（curl 不加 sudo、走 TUN），并且出口检查用中立端点，绝不在代理下访问 IP 检测站。</strong></p>
-<h1 id="_4">第五部分 · 最终结果<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h1>
+<p>其中最关键的一条：<strong>验收要包含普通用户视角（curl 不加 sudo），因为 root 出站仍有豁免。</strong> CDN 回显用于核对请求出口，浏览器检测用于补充 DNS / WebRTC 观察；只做必要检测，不把任一检测站评分当成账号安全保证。</p>
+<h1 id="_4">第五部分 · 迁移当时记录的结果<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h1>
+<p>以下保留当时的自检读数。旧脚本后来被发现有误判路径，不能据此认定所有保护都已验证；当前结果见<a href="../2026-11-30-review/">后续复核</a>。</p>
 <table>
 <thead>
 <tr>
@@ -1581,9 +1614,9 @@
 <ol>
 <li><strong>"线路死没死"要有判定标准</strong>：本地正常 + 目标链路 0 成功 + 大量超时，才是死；单次抖动不是</li>
 <li><strong>多传输 ≠ 多出口</strong>：6 个节点同一落地，自动择优换的是传输不是身份，这是安全与冗余兼得的关键</li>
-<li><strong>配置文件不是唯一事实来源</strong>：GUI 内部状态、磁盘 YAML、运行中配置是三份东西；绕过 GUI 直接改文件必须配套"清内部状态"或"GUI 手动同步"</li>
+<li><strong>配置与运行状态要一起检查</strong>：正常退出后修改 YAML，再核对运行 API、网卡与路由；不把清内部数据库作为标准步骤</li>
 <li><strong>报错要看全局</strong>：出口显示国内 IP，根因可能只是另一个进程占着测试端口</li>
-<li><strong>恢复流程要沉淀</strong>：清理 → 写配置 → 启动 → 全量验收 → 基线备份，五步固定下来，下次迁移 20 分钟完成</li>
+<li><strong>恢复流程要沉淀</strong>：预检与备份 → 正常退出 → 修改与启动 → 分项验收 → 失败回滚，不承诺固定完成时间</li>
 </ol>
 <hr />
 <h1 id="11-20-11-30">附录 · 本次环境搭建全过程回顾（11-20 ～ 11-30）<a class="headerlink" href="#11-20-11-30" title="Permanent link">&para;</a></h1>
@@ -1613,7 +1646,7 @@
 <ul>
 <li><strong>Antigravity</strong>：三层地区校验（账号地区+出口 IP+开放名单）；买来的 Google 号登录成功但服务级封禁（403 ToS），申诉窗口 48-72 小时</li>
 <li><strong>Clash Party 2.0.1 → 2.0.5</strong>：更新触发两处回退——DNS 覆写守卫自动关闭 DNS 覆写、覆写脚本 global 被重置为 false（规则回退到订阅原版）；源码级定位后逐一修复</li>
-<li><strong>"意外关闭"排查</strong>：journalctl 启动历史 + 崩溃转储还原真相——是关机退出时的良性 SIGTRAP，不是运行时崩溃，无泄漏</li>
+<li><strong>"意外关闭"排查</strong>：journalctl 启动历史与崩溃转储支持发生在关机退出阶段；后续更正：这个时间线不能单独证明不存在泄漏窗口</li>
 <li><strong>时区统一</strong>：系统时区改为美国西海岸（与住宅 IP 对齐）；系统语言保持中文（浏览器与 CLI 各自包装）</li>
 <li><strong>iPhone 小火箭</strong>：白名单分流配置（国内直连、Claude 域名与海外走代理、FINAL,PROXY），UA 语法与 GEOIP 写法修正后实测通过三件事（百度直连、出口正确、假节点断流）</li>
 <li>当天日志发布到本站</li>
@@ -1624,16 +1657,23 @@
 <li>朋友更换新 VPS，提供新订阅（6 个传输节点）；期间发现"测试实例端口冲突导致误判"的排查教训</li>
 <li>新节点实测全部可用，出口仍为同一住宅 IP</li>
 </ul>
-<h2 id="11-30">11-30 · 迁移完成与状态修复<a class="headerlink" href="#11-30" title="Permanent link">&para;</a></h2>
+<h2 id="11-30">11-30 · 迁移完成与状态修复（当时记录）<a class="headerlink" href="#11-30" title="Permanent link">&para;</a></h2>
 <ul>
-<li>新 VPS 接管：6 传输节点（vless×2、hysteria2×2、Cloudflare 前置 ws×2）→ 自动选择组；通用版覆写 v3.1（识别不到新 VPS 节点时兜底全部真实节点，切任何订阅都不会搞坏客户端）</li>
+<li>新 VPS 接管：6 传输节点（vless×2、hysteria2×2、Cloudflare 前置 ws×2）→ 自动选择组；当时 v3.1 覆写在识别不到主通道时接纳全部真实节点，后续复核已移除这个兜底</li>
 <li><strong>四个坑与修复</strong>：测试实例端口冲突、客户端内部状态与磁盘脱节（清空内部数据库重建）、TUN 开关被内部状态反复关闭（GUI 手动打开持久化）、云帆 base64 订阅导致 GUI 切换中断（本地 YAML 服务 + 命令行切换脚本）</li>
 <li>断网急救脚本误用导致配置回退与防火墙解除，完整重建后恢复</li>
 <li>工具沉淀：一键切换脚本、云帆刷新脚本、11 项自检脚本（出口检查改用中立 CDN 回显，不再访问 IP 检测站）</li>
 <li><strong>最终验收 11/11 全过</strong>，新基准备份完成，急救卡同步</li>
 </ul>
+<h2 id="11-30_1">11-30 · 后续复核与安全加固<a class="headerlink" href="#11-30_1" title="Permanent link">&para;</a></h2>
+<ul>
+<li>更正旧自检误判与 IndexedDB 判断，重写切换、恢复及刷新工具。</li>
+<li>部署 root 路径隔离、私有控制 socket、转发链保护与 30 秒规则完整性核验；保留并明确 root IPv4 豁免。</li>
+<li>保持主通道 <code>client-hy2</code>，原浏览器检测的住宅出口与历史记录一致，本次未发现 DNS / WebRTC 泄漏；国内直连仍能被检测页识别。</li>
+<li>新版自检本地 15 项、含 HTTPS 16 项通过；备用联网、主动断网和重启验收未完成。完整记录见<a href="../2026-11-30-review/">安全加固与泄漏检查</a>。</li>
+</ul>
 <h2 id="_6">当前状态一句话<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
-<p>白名单分流 + 美国住宅出口（新 VPS 6 节点自动择优）+ 断网保险丝 + TUN 持久化，11 项自检全绿；Claude 账号在免费版养号中，支付渠道待定；云帆作为日常备用，Apple/Google 内购路线待启动。</p>
+<p>后续加固已完成：国内白名单分流，新 VPS 当前固定选择 <code>client-hy2</code>；浏览器看到的住宅出口与此前记录一致，本次未发现 DNS / WebRTC 泄漏。国内直连仍会暴露国内公网 IP；云帆缓存已整理但实际联网未验收。以<a href="../2026-11-30-review/">安全加固与泄漏检查</a>中的当前状态与限制为准。</p>
 <hr />
 <div class="admonition tip">
 <p class="admonition-title">本次搭建的对话记录</p>
@@ -1690,6 +1730,22 @@
             </div>
           </a>
         
+        
+          
+          <a href="../2026-11-30-review/" class="md-footer__link md-footer__link--next" aria-label="下一页: 2026-11-30 · 安全加固与泄漏检查">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                下一页
+              </span>
+              <div class="md-ellipsis">
+                2026-11-30 · 安全加固与泄漏检查
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
         
       </nav>
     
